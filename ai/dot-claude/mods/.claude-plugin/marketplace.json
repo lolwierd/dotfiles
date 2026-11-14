@@ -6,6 +6,11 @@
       "name": "margins",
       "source": "./margins",
       "description": "Dithered pixel scenes that live in the margins beside the chat, a different one each session; /scene picks one."
+    },
+    {
+      "name": "waits",
+      "source": "./waits",
+      "description": "Chips above the prompt for everything the session waits on: IST ETAs, and watches that poll a read-only command with no model calls and wake Claude only on change; click one for its note, command and last output."
     }
   ]
 }

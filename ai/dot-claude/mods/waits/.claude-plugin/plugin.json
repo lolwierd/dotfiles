@@ -1,0 +1,6 @@
+{
+  "name": "waits",
+  "version": "0.1.0",
+  "description": "Everything a session is waiting on: ETAs with an IST countdown, and watches that poll a read-only command with no model calls and wake Claude only on change. Click a chip above the prompt to see each one's note, command and last output.",
+  "types": "./types/index.d.ts"
+}
