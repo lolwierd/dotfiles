@@ -1,0 +1,6 @@
+{
+  "name": "margins",
+  "version": "0.1.0",
+  "description": "Quiet dithered pixel scenes that live in the margins beside the chat, a different one each session, and show when Claude is waiting on you. /scene picks one.",
+  "types": "./types/index.d.ts"
+}

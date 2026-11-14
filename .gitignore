@@ -131,6 +131,8 @@ ai/dot-claude/shell-snapshots/
 ai/dot-claude/stats-cache.json
 ai/dot-claude/tasks/
 ai/dot-claude/todos/
+ai/dot-claude/dev-mods/
+ai/dot-claude/mods/*/.claude-plugin/types/
 
 ai/dot-gemini/oauth_creds.json
 ai/dot-gemini/google_accounts.json

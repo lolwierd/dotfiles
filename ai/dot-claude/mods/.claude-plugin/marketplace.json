@@ -1,0 +1,11 @@
+{
+  "name": "dotfiles-mods",
+  "owner": { "name": "lolwierd" },
+  "plugins": [
+    {
+      "name": "margins",
+      "source": "./margins",
+      "description": "Dithered pixel scenes that live in the margins beside the chat, a different one each session; /scene picks one."
+    }
+  ]
+}
