@@ -117,21 +117,19 @@ ai/dot-codex/skills/*
 !ai/dot-codex/skills/cloudflare-deploy/
 !ai/dot-codex/skills/frontend-skill/
 
-ai/dot-claude/.credentials.json
-ai/dot-claude/debug/
-ai/dot-claude/cache/
-ai/dot-claude/downloads/
-ai/dot-claude/file-history/
-ai/dot-claude/history.jsonl
-ai/dot-claude/settings.json
-ai/dot-claude/paste-cache/
-ai/dot-claude/projects/
-ai/dot-claude/session-env/
-ai/dot-claude/shell-snapshots/
-ai/dot-claude/stats-cache.json
-ai/dot-claude/tasks/
-ai/dot-claude/todos/
-ai/dot-claude/dev-mods/
+# ~/.claude is this folder, so Claude Code writes its state here (sessions, telemetry, plugins, memory, the learn
+# skill's notes) and adds new folders with every release. Only the config named below is tracked: anything else
+# stays out until it is named here.
+ai/dot-claude/*
+!ai/dot-claude/CLAUDE.md
+!ai/dot-claude/skills/
+!ai/dot-claude/mods/
+ai/dot-claude/skills/*
+!ai/dot-claude/skills/humanizer/
+ai/dot-claude/mods/*
+!ai/dot-claude/mods/.claude-plugin/
+!ai/dot-claude/mods/margins/
+!ai/dot-claude/mods/waits/
 ai/dot-claude/mods/*/.claude-plugin/types/
 
 ai/dot-gemini/oauth_creds.json
@@ -143,3 +141,18 @@ ai/dot-gemini/history/
 ai/dot-gemini/antigravity/
 ai/dot-gemini/antigravity-browser-profile/
 ai/dot-gemini/tmp/
+
+# copies other tools leave beside the files they change
+*.aikido-backup
+ai/dot-codex/*.before-*
+
+# ssh host config: not for a public repository
+shell/dot-ssh/
+
+# links installers put in ~/.local/bin (pipx, the AWS CLI, Claude Code, Herdr)
+local/dot-local/bin/ansible*
+local/dot-local/bin/aws
+local/dot-local/bin/aws_completer
+local/dot-local/bin/claude
+local/dot-local/bin/herdr-*
+local/dot-local/bin/hc
