@@ -5,6 +5,7 @@ All notable changes to this repository will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added the Jane Street `socratic-tutor` agent skill (from `janestreet/agent_skills`, MIT) at `ai/dot-agents/skills/socratic-tutor/`: a structured teach/quiz/drill session with a diagnostic, a 0-5 skill map and spaced review, triggered by "teach me", "tutor me", "quiz me" and similar. Claude Code and Codex load it through symlinks into `~/.agents/skills`.
 - Added a Claude Code mod, `margins`, in `ai/dot-claude/mods/` (a folder marketplace, so edits there are live after `/reload-plugins`): quiet dithered pixel scenes that live in the window margins beside the chat (koi pond, fireflies, bulbul's nest, puddling butterflies), a different one each session, with `/scene` to pick or pin one. Installed with `claude plugin marketplace add ~/.claude/mods` and `claude plugin install margins@dotfiles-mods`.
 - Added a `local` stow package carrying `~/.local/bin/tmux-apply-theme` and `~/.local/scripts/tmux-sessionizer`. `config/dot-config/tmux/tmux.conf` runs `tmux-apply-theme` from a `run-shell` and three hooks, so a machine that stowed this repo but never had the untracked script got errors on every tmux start; `tmux-sessionizer` backs the `t` alias.
 - Added a `Brewfile` covering the tools `shell/` and `config/` actually reference by name, plus the language toolchains in daily use. Personal/media packages are deliberately left out so a work machine stays lean. Installed with `make brew`.
