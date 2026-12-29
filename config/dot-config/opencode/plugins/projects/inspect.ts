@@ -109,7 +109,7 @@ function* resultRows(row: Row, value: string, workspace: string) {
   yield* chunkRows(row, safe)
 }
 
-function short(value: string, limit = 240) {
+export function short(value: string, limit = 240) {
   const text = clean(value)
   return text.length <= limit ? text : `${text.slice(0, limit)}…`
 }

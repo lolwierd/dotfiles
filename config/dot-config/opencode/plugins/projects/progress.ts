@@ -6,8 +6,8 @@ export type ProgressAlertResult = "accepted" | "duplicate" | "unavailable"
 type Execution = "idle" | "running" | "succeeded" | "failed" | "interrupted"
 type Session = Awaited<ReturnType<Plugin.Context["session"]["get"]>>
 
-const maxRoots = 32
-const maxWorkers = 48
+const retainedRoots = 32
+const retainedMembers = 48
 const maxAlerts = 24
 const maxSeenAlerts = 128
 const maxJobs = 128
@@ -69,18 +69,55 @@ const shingleWords = 8
 const recentShingles = 192
 const evidenceWindows = 384
 const minProseChars = 8_192
+const maxPeriod = 2_048
+const probe = 64
+const stride = 256
 const maxDeltaChars = 65_536
 const hashSeed = 2166136261
 
-// Degenerate streams can consist almost entirely of blank lines with the
-// same one-word sentence between them. The dense prose detector deliberately
-// ignores these. Match only long, sparse runs, never code or structured rows.
+// Only collapse exact copies. A similar-looking paragraph may contain new evidence.
+// Sample fixed windows, then extend verified repeats in both directions.
+function compactDense(text: string) {
+  if (text.length < minProseChars) return text
+  let kept = 0, result = ""
+  for (let at = 0; at <= text.length - minProseChars + stride; at += stride) {
+    const period = text.slice(at, at + maxPeriod + probe).indexOf(text.slice(at, at + probe), 1)
+    if (period < 1) continue
+    const unit = text.slice(at, at + period)
+    if (!/\p{L}/u.test(unit)) continue
+    let end = at + period + probe
+    while (end < text.length && text[end] === text[end - period]) end++
+    if (end - at < minProseChars - stride) continue
+    let start = at
+    while (start > kept && text[start - 1] === text[start + period - 1]) start--
+    if (end - start < minProseChars) continue
+    const boundary = unit.search(/\s/u)
+    const cut = start + period + (boundary < 0 ? 0 : (at + boundary - start) % period)
+    at = end - stride
+    // Inspect whole lines; a sample may start midway through a CSV row or indentation.
+    const newline = text.indexOf("\n", end)
+    const lines = text.slice(text.lastIndexOf("\n", start - 1) + 1, newline < 0 ? undefined : newline)
+    if (/[\t`|<>{}\[\]\p{N}]|^ {4}|^ {0,3}[-*+#>"'“]|,\p{L}/mu.test(lines)) continue
+    // The next distinct sentence may share a prefix with the repeated one.
+    // Leave a complete period at each edge and cut only whole copies.
+    const copies = Math.floor((end - cut) / period) - 1
+    if (copies <= 0) continue
+    result += text.slice(kept, cut) + " [Repeated output omitted from model context.]"
+    kept = cut + copies * period
+  }
+  return result + text.slice(kept)
+}
+
+// Sparse loops have a short sentence separated by long runs of blank lines.
 const sparseRun = /(?:^|\n) {0,3}([\p{L}]{1,32}[?!.])(?:[\s\p{Cf}.]*\n {0,3}\1){15,}/gu
-export function compactRepetition(text: string) {
+export function compactRepetition(text: string, sparseOnly = false) {
   if (text.length < 512) return text
-  const compact = (prose: string) => prose.replace(sparseRun, (run, phrase) => run.length >= 512 &&
-    run.replace(/[\s\p{Cf}]/gu, "").length < run.length / 3
-    ? `\n${phrase} [Repeated output omitted from model context.]` : run)
+  function compact(prose: string) {
+    const clean = prose.replace(sparseRun, (run, phrase) => run.length >= 512 &&
+      run.replace(/[\s\p{Cf}]/gu, "").length < run.length / 3
+      ? `\n${phrase} [Repeated output omitted from model context.]` : run)
+    return sparseOnly ? clean : compactDense(clean)
+  }
   let fence = "", start = 0, output = ""
   for (const match of text.matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
     if (!fence) {
@@ -125,8 +162,10 @@ class TextLoop {
   private fenceMarker?: "`" | "~"
   private fenceRun = 0
   private invalidFenceTail = false
-  private sparse = ""
+  private tail = ""
   private unchecked = 0
+  confirmed = false
+  warned = false
 
   constructor(readonly messageID: string, readonly ordinal: number) {}
 
@@ -166,16 +205,12 @@ class TextLoop {
     if (this.ignored) return false
     // Bounded overlap catches a run split across provider chunks. Never store
     // this transient buffer in an alert, log, or persistent session data.
+    let repeated = false
     if (!this.fence) {
-      this.sparse += delta.slice(0, maxDeltaChars)
+      this.tail += delta.slice(0, maxDeltaChars)
       this.unchecked += delta.length
-      if (this.unchecked >= 512) {
-        this.unchecked = 0
-        if (compactRepetition(this.sparse) !== this.sparse) return true
-        this.sparse = this.sparse.slice(-8192)
-      }
     } else {
-      this.sparse = ""
+      this.tail = ""
     }
     for (const char of delta.slice(0, maxDeltaChars)) {
       if (char === "\n" || char === "\r") {
@@ -184,7 +219,7 @@ class TextLoop {
           else if (this.fence.marker === this.fenceMarker && this.fenceRun >= this.fence.length) delete this.fence
         }
         if (!this.skip && !this.fence) {
-          if (this.finishWord()) return true
+          if (this.finishWord()) repeated = true
           if (this.lineWords > 0 && this.lineWords < shingleWords && !this.sentenceEnd) this.reset()
         }
         this.leading = true
@@ -235,15 +270,23 @@ class TextLoop {
         }
       } else {
         if (/[.!?]/u.test(char)) this.sentenceEnd = true
-        if (this.finishWord()) return true
+        if (this.finishWord()) repeated = true
       }
+    }
+    // Similar word sequences are only a hint. Interrupt only if the same
+    // visible prose would be removed from the next request as exact copies.
+    if (this.unchecked >= 512 || (repeated && !this.warned)) {
+      this.unchecked = 0
+      this.confirmed = compactRepetition(this.tail, !repeated) !== this.tail
+      this.tail = this.tail.slice(-minProseChars)
+      if (this.confirmed) return true
     }
     if (delta.length > maxDeltaChars) {
       // Do not connect evidence on either side of an unexamined span.
       this.reset()
       this.ignored = true
     }
-    return false
+    return repeated
   }
 }
 
@@ -329,11 +372,10 @@ export function projectProgress(ctx: Plugin.Context) {
     if (disposed || !listening || !validID(rootID)) return
     const existing = roots.get(rootID)
     if (existing) return existing
-    if (roots.size >= maxRoots) {
+    if (roots.size >= retainedRoots) {
       const inactive = [...roots].find(([, root]) => root.created !== undefined && !root.background && !root.pending.size &&
         ![...root.members.values()].some(member => member.execution === "running"))
-      if (!inactive) return
-      stop(inactive[0])
+      if (inactive) stop(inactive[0])
     }
     const root: Root = {
       members: new Map(), alerts: new Map(), seen: new Set(), pending: new Map(), jobs: new Map(),
@@ -348,7 +390,7 @@ export function projectProgress(ctx: Plugin.Context) {
   }
 
   function local(session: Session | undefined): session is Session {
-    return Boolean(session && !session.fork && !ctx.location.workspaceID && session.time.archived === undefined &&
+    return Boolean(session && session.time.archived === undefined &&
       session.location.directory === ctx.location.directory && session.projectID === ctx.location.project.id)
   }
 
@@ -398,7 +440,7 @@ export function projectProgress(ctx: Plugin.Context) {
   }
 
   function recordJob(root: Root, jobID: string, ownerID: string) {
-    if (root.jobs.size < maxJobs) root.jobs.set(jobID, ownerID)
+    if (jobID.startsWith("subagent:") || root.jobs.size < maxJobs) root.jobs.set(jobID, ownerID)
   }
 
   function permissionAsked(member: Member, permissionID: string) {
@@ -415,10 +457,12 @@ export function projectProgress(ctx: Plugin.Context) {
 
   function addMember(root: Root, session: Session) {
     if (root.members.has(session.id)) return
-    if (root.members.size >= maxWorkers + 1) {
-      const idle = [...root.members].find(([id, member]) => id !== root.coordinatorID && member.execution !== "running")
-      if (!idle) return
-      root.members.delete(idle[0])
+    // Only evict idle history. Every running worker needs progress and loop detection.
+    if (root.members.size > retainedMembers) {
+      for (const [id, member] of root.members) {
+        if (root.members.size <= retainedMembers) break
+        if (id !== root.coordinatorID && member.execution !== "running") root.members.delete(id)
+      }
     }
     const { busy, idle } = session.time
     const execution = (busy ?? 0) > (idle ?? 0) ? "running" : session.outcome ?? "idle"
@@ -466,6 +510,36 @@ export function projectProgress(ctx: Plugin.Context) {
     if (roots.get(rootID) !== root) return
     updateActivity(rootID, root)
     if (firstVisible) notify(rootID)
+  }
+
+  // Called before generation with the already verified lineage. This also covers
+  // direct Project replies, fast first steps and workers resumed after a reload.
+  function watch(parent: Session, session: Session, leadID?: string) {
+    if (!isRoot(parent)) return
+    const root = stateFor(parent.id)
+    if (!root || (root.created !== undefined && root.created !== parent.time.created) ||
+        (leadID && root.coordinatorID && leadID !== root.coordinatorID)) return
+    root.created = parent.time.created
+    if (leadID) root.coordinatorID = leadID
+    addMember(root, session)
+    const member = root.members.get(session.id)!
+    member.execution = "running"
+    delete member.held
+    updateActivity(parent.id, root)
+  }
+
+  async function stopLoop(rootID: string, root: Root, id: string, member: Member, text: TextLoop) {
+    const role = id === rootID ? "Project" : id === root.coordinatorID ? "Coordinator" : "Worker"
+    const session = await getSession(id)
+    // Do not apply a late detection to a new response, an idle chat or another agent.
+    if (disposed || roots.get(rootID) !== root || root.members.get(id) !== member ||
+        member.text !== text || !isActive(member) || !local(session) ||
+        session.agent !== (id === rootID ? "project" : id === root.coordinatorID ? "project-coordinator" : "project-worker") ||
+        (session.time.busy ?? 0) <= (session.time.idle ?? 0) || (session.time.busy ?? 0) > member.at) return
+    const result = await ctx.session.interrupt({ sessionID: id, resume: false }).catch(() => undefined)
+    const action = result?.interrupted ? "Stopped repeated output" : "Detected repeated output"
+    await alertFor(rootID, root, `repeated-text:${id}:${text.messageID}`, "blocked",
+      `${action} in ${role} (${id}). Check pending input and active work before continuing.`)
   }
 
   // Callers must pass curated user-facing summaries, never raw tool/model output.
@@ -525,16 +599,13 @@ export function projectProgress(ctx: Plugin.Context) {
       const removed = event.type === "session.deleted" || event.type === "session.archived" ||
         event.type === "session.moved"
       const ownRoot = roots.get(sessionID)
-      if (ownRoot && (removed || event.type === "session.execution.interrupted" ||
+      if (ownRoot && (removed || (event.type === "session.execution.interrupted" && !ownRoot.members.get(sessionID)?.loopReported) ||
           (event.type === "session.agent.selected" && event.data.agent !== "project"))) stop(sessionID)
-      if (ownRoot?.created !== undefined && event.type === "session.execution.failed") {
-        void alertFor(sessionID, ownRoot, `execution:${event.id}`, "failed", "The Project conversation failed during execution.")
-      }
       for (const [rootID, root] of roots) {
         const member = root.members.get(sessionID)
         if (!member) continue
         if (removed || (event.type === "session.agent.selected" &&
-            event.data.agent !== (sessionID === root.coordinatorID ? "project-coordinator" : "project-worker"))) {
+            event.data.agent !== (sessionID === rootID ? "project" : sessionID === root.coordinatorID ? "project-coordinator" : "project-worker"))) {
           if (sessionID === root.coordinatorID) stop(rootID)
           else {
             root.members.delete(sessionID)
@@ -560,11 +631,14 @@ export function projectProgress(ctx: Plugin.Context) {
             if (member.loopReported || !isActive(member) || event.created < member.at) continue
             if (!matches) member.text = new TextLoop(assistantMessageID, ordinal)
             if (event.type === "session.text.delta" && member.text?.accept(event.data.delta)) {
-              member.loopReported = true
-              delete member.text
-              const role = sessionID === root.coordinatorID ? "Coordinator" : "Worker"
-              void alertFor(rootID, root, `repeated-text:${sessionID}:${assistantMessageID}`, "blocked",
-                `${role} may be repeating. Check ${sessionID} output; if looping, stop only that session. Check pending input and active work before continuing.`)
+              if (member.text.confirmed) {
+                member.loopReported = true
+                void stopLoop(rootID, root, sessionID, member, member.text).catch(() => undefined)
+              } else if (!member.text.warned) {
+                member.text.warned = true
+                void alertFor(rootID, root, `similar-text:${sessionID}:${assistantMessageID}`, "finding",
+                  `Similar passages in ${sessionID}. Generation continues because the text differs.`)
+              }
             }
             continue
           }
@@ -600,6 +674,7 @@ export function projectProgress(ctx: Plugin.Context) {
             if (event.type === "session.step.started") {
               member.execution = "running"
               delete member.text
+              delete member.loopReported
               break
             }
             delete member.text
@@ -612,7 +687,7 @@ export function projectProgress(ctx: Plugin.Context) {
             else if (event.type === "session.execution.interrupted") member.execution = "interrupted"
             else {
               member.execution = "failed"
-              const role = sessionID === root.coordinatorID ? "The coordinator" : "A project worker"
+              const role = sessionID === rootID ? "Project" : sessionID === root.coordinatorID ? "The coordinator" : "A project worker"
               void alertFor(rootID, root, `execution:${event.id}`, "failed", `${role} failed during execution.`)
             }
           }
@@ -633,5 +708,10 @@ export function projectProgress(ctx: Plugin.Context) {
     await Promise.all([events, registration.then(result => result?.dispose()), idleHook.then(result => result?.dispose())])
   }
 
-  return { track, alert, stop, dispose }
+  function recent(rootID: string) {
+    const root = roots.get(rootID)
+    return root ? [...root.alerts.values()].slice(-3) : []
+  }
+
+  return { watch, track, alert, recent, stop, dispose }
 }
