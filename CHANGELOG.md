@@ -5,7 +5,8 @@ All notable changes to this repository will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- `/project` starts new local chats with an Astra coordinator and Sol or Sonnet workers. OpenAI and Claude can receive briefs and permitted workspace results by default. Use `--private` for one provider, or name the coordinator before the first handoff. `/project status` shows weekly allowances and resets from CodexBar when available.
+- `/project` starts new local chats with an Astra coordinator and Sol or Sonnet workers. OpenAI and Claude can receive briefs and permitted workspace results by default. Use `--private` for one provider. `/project status` shows weekly allowances and resets from CodexBar when available.
+- Enabled Project and its coordinator to work directly, inspect delegated tasks without waking workers, and receive important updates without polling. Coordinators select a model for each assignment. You can switch coordinators when the team is idle.
 - Added the `trace-and-replay` skill for technical crash courses that follow one example through changing conditions.
 - Added the Jane Street `socratic-tutor` agent skill (from `janestreet/agent_skills`, MIT) at `ai/dot-agents/skills/socratic-tutor/`: a structured teach/quiz/drill session with a diagnostic, a 0-5 skill map and spaced review, triggered by "teach me", "tutor me", "quiz me" and similar. Claude Code and Codex load it through symlinks into `~/.agents/skills`.
 - Added a Claude Code mod, `margins`, in `ai/dot-claude/mods/` (a folder marketplace, so edits there are live after `/reload-plugins`): quiet dithered pixel scenes that live in the window margins beside the chat (koi pond, fireflies, bulbul's nest, puddling butterflies), a different one each session, with `/scene` to pick or pin one. Installed with `claude plugin marketplace add ~/.claude/mods` and `claude plugin install margins@dotfiles-mods`.
