@@ -5,6 +5,7 @@ All notable changes to this repository will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added `spar`, a skill that pairs two agents for two rounds of creative work. The second agent challenges the first pitch and delivers the strongest idea.
 - `/project` starts new local chats with an Astra coordinator and Sol or Sonnet workers. OpenAI and Claude can receive briefs and permitted workspace results by default. Use `--private` for one provider. `/project status` shows weekly allowances and resets from CodexBar when available.
 - Enabled Project and its coordinator to work directly, inspect delegated tasks without waking workers, and receive important updates without polling. Coordinators select a model for each assignment. You can switch coordinators when the team is idle.
 - Added the `trace-and-replay` skill for technical crash courses that follow one example through changing conditions.
