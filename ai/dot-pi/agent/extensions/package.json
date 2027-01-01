@@ -8,5 +8,10 @@
     "exa-js": "^2.8.0",
     "js-tiktoken": "^1.0.21",
     "turndown": "^7.2.1"
+  },
+  "overrides": {
+    "cheerio@^1.1.2": {
+      "parse5": "^8.1.1"
+    }
   }
 }
