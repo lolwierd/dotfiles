@@ -81,6 +81,7 @@ All notable changes to this repository will be documented in this file.
 - Made `dot-zshenv` and `dot-profile` robust when `~/.cargo/env` is absent.
 
 ### Removed
+- Removed the disabled Pi `web.ts` extension and its `cheerio`, `exa-js` and `turndown` packages. `pi-web-access` replaced it in July.
 - Removed Langfuse tracing and SigNoz integrations from Pi, OpenCode, Claude Code, and Codex, including their MCP servers, plugins, environment variables, and local launchers.
 - Removed the SigNoz MCP server (`http://127.0.0.1:8000/mcp`) from Pi's `ai/dot-pi/agent/mcp-servers.json`.
 

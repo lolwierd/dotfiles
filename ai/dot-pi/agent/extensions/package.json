@@ -4,14 +4,6 @@
   "dependencies": {
     "@earendil-works/pi-ai": "^0.74.0",
     "@earendil-works/pi-tui": "^0.74.0",
-    "cheerio": "^1.1.2",
-    "exa-js": "^2.8.0",
-    "js-tiktoken": "^1.0.21",
-    "turndown": "^7.2.1"
-  },
-  "overrides": {
-    "cheerio@^1.1.2": {
-      "parse5": "^8.1.1"
-    }
+    "js-tiktoken": "^1.0.21"
   }
 }
